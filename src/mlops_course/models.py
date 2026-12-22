@@ -9,6 +9,7 @@ from typing import Any
 
 from sklearn.compose import ColumnTransformer
 from sklearn.ensemble import RandomForestClassifier
+from sklearn.impute import SimpleImputer
 from sklearn.linear_model import LogisticRegression
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
@@ -36,10 +37,33 @@ def build_pipeline(tipo: str, parametros: dict[str, Any] | None = None) -> Pipel
     Al estar dentro del pipeline, escalado y one-hot se ajustan solo con los datos
     de `fit` (train), lo que evita fuga de información hacia validación/test.
     """
-    # TODO S1: trasladar aquí el pipeline del notebook:
     #   - ColumnTransformer con StandardScaler para NUMERICAS y OneHotEncoder
     #     (categories=[CATEGORIAS[c] for c in CATEGORICAS], handle_unknown="ignore")
     #     para CATEGORICAS.
     #   - Pipeline con los pasos "preprocesado" y "clasificador"
     #     (usa build_estimator(tipo, parametros)).
-    raise NotImplementedError("TODO S1: build_pipeline")
+    preprocesamiento = ColumnTransformer(
+        [
+            ("num", Pipeline([
+                ("imputar", SimpleImputer(strategy="median")),
+                ("escalar", StandardScaler()),
+            ]),NUMERICAS), 
+
+            ("cat", Pipeline([
+                ("imputar", SimpleImputer(strategy="most_frequent")),
+                ("onehot", OneHotEncoder(
+                    categories=[CATEGORIAS[c] for c in CATEGORICAS],
+                    handle_unknown="ignore")),
+            ]), CATEGORICAS)
+
+        ]
+    )
+
+    pipeline = Pipeline(
+        [
+            ("preprocesamiento", preprocesamiento),
+            ("clasificador", build_estimator(tipo, parametros)),
+        ]
+    )
+
+    return pipeline

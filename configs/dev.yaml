@@ -3,8 +3,8 @@ entorno: dev
 semilla: 42
 
 datos:
-  ruta: data/churn.csv
-  target: abandona
+  ruta: data/alt/heart_disease.csv
+  target: target
   test_size: 0.2      # fracción reservada para test final (no se usa para elegir hiperparámetros)
   val_size: 0.2       # fracción de lo restante para validación
 
@@ -29,14 +29,14 @@ artefactos:
 
 mlflow:
   tracking_uri: sqlite:///mlflow.db
-  experimento: churn-abandono
-  modelo_registrado: churn-abandono
+  experimento: heart-disease
+  modelo_registrado: heart-disease-model
 
 api:
   host: 127.0.0.1
   port: 8000
 
 monitorizacion:
-  referencia: data/churn_referencia.csv
-  actual: data/churn_actual.csv
+  referencia: data/heart_referencia.csv
+  actual: data/heart_actual.csv
   informe: reports/drift_report.html
