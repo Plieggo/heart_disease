@@ -83,13 +83,12 @@ esperado:
 ✅ Librerías del núcleo importan …
 ✅ Extras opcionales (no bloquean) …
 ✅ Ruff: lint y formato del proyecto …
-✅ Datos incluidos … churn.csv (7043, 7), churn_nuevos.csv (50, 6)
+✅ Datos incluidos … heart_disease.csv (303, 14), heart_nuevos.csv (61, 13)
 ✅ Entrenar, guardar y recargar un modelo (joblib) …
 ✅ MLflow: registrar un run en SQLite local …
 ✅ FastAPI + Uvicorn + requests: petición HTTP real … 200 … 422 …
 ✅ Streamlit: ejecutar una app de prueba …
 ✅ Evidently: informe de drift HTML …
-✅ Notebook baseline: ejecución de arriba abajo …
 ✅ Puertos locales libres (5001, 8000, 8501) libres
 
 ✅ Entorno listo para las prácticas.
@@ -102,7 +101,7 @@ El smoke test cubre casi todo; completa a mano lo que falta:
 - [ ] `uv run python --version` muestra Python 3.12.x.
 - [ ] `git --version` responde y has hecho el primer commit.
 - [ ] `uv sync` terminó sin errores (existe la carpeta `.venv`).
-- [ ] `notebooks/baseline.ipynb` abre en VS Code/JupyterLab y se ejecuta entero
+- [ ] `notebooks/alt_heart_disease.ipynb` abre en VS Code/JupyterLab y se ejecuta entero
       con *Restart & Run All* (kernel: `.venv`).
 - [ ] `uv run ruff check .` y `uv run ruff format --check .` no muestran avisos.
 - [ ] El smoke test termina con `✅ Entorno listo para las prácticas.`
@@ -130,7 +129,7 @@ uv sync --group onnx        # demo de ONNX
 | Smoke test: `Versión de Python … se espera (3, 12)` | Estás usando otro Python. Ejecuta con `uv run …` desde la carpeta del proyecto, o `uv python install 3.12` y `uv sync`. |
 | Puertos ocupados | Cierra el proceso que los usa (otra API/Streamlit abierto) o cambia el puerto (`--port 8001`). Usamos 5001 para MLflow porque en macOS el 5000 lo ocupa AirPlay. |
 | Smoke test: `Ruff …` con avisos | No has tocado nada y falla: avisa. Si has editado código: `uv run ruff format .` |
-| El notebook no encuentra `../data/churn.csv` | Ábrelo desde la carpeta `notebooks/` del proyecto y con el kernel `.venv`. |
+| El notebook no encuentra `../data/alt/heart_disease.csv` | Ábrelo desde la carpeta `notebooks/` del proyecto y con el kernel `.venv`. |
 | Todo va muy lento / errores raros de ficheros | Mueve el proyecto fuera de carpetas sincronizadas en la nube y repite `uv sync`. |
 | Mac con chip Apple: avisos de arquitectura | Asegúrate de que la terminal no corre con Rosetta y repite `uv sync`. |
 

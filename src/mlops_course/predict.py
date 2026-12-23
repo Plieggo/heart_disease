@@ -54,6 +54,7 @@ def load_model(cfg: dict) -> tuple[Any, dict]:
 
     return modelo, metadatos
 
+
 def load_registered_model(cfg: dict, version: str):
     """Carga una versión concreta del Model Registry de MLflow."""
     mlflow.set_tracking_uri(tracking_uri(cfg))
@@ -72,10 +73,9 @@ def predict_df(model, df: pd.DataFrame, umbral: float) -> pd.DataFrame:
     y_pred = (y_proba >= umbral).astype(int)
 
     # Construimos un dataframe con ambas variables
-    df_resultados = pd.DataFrame({
-        "probabilidad" : y_proba,
-        "target" : y_pred
-    }, index=df.index)
+    df_resultados = pd.DataFrame(
+        {"probabilidad": y_proba, "target": y_pred}, index=df.index
+    )
 
     return df_resultados
 
@@ -93,20 +93,22 @@ def batch_predict(cfg: dict, entrada: Path, salida: Path) -> pd.DataFrame:
     df = load_data(entrada, es_entrenamiento=False)
 
     # Hacemos la predicción con el modelo
-    umbral=cfg["modelo"]["umbral"]
+    umbral = cfg["modelo"]["umbral"]
     df_prediccion = predict_df(model=modelo, df=df, umbral=umbral)
-    
-    # Creamos el diccionario 
+
+    # Creamos el diccionario
     df_resultado = df.join(df_prediccion)
-    df_resultado['umbral'] = umbral
-    df_resultado['model_version'] = metadatos["model_version"]
+    df_resultado["umbral"] = umbral
+    df_resultado["model_version"] = metadatos["model_version"]
 
     # Verificamos si salida existe
     salida.parent.mkdir(parents=True, exist_ok=True)
     df_resultado.to_csv(salida, index=False)
 
-    print(f"El resultado de las predicciones son {len(df_resultado)} pacientes "
-          "con predicción de tener o no enfermedad cardíaca")
+    print(
+        f"El resultado de las predicciones son {len(df_resultado)} pacientes "
+        "con predicción de tener o no enfermedad cardíaca"
+    )
 
     return df_resultado
 
@@ -118,7 +120,9 @@ def main() -> None:
     parser.add_argument("--output", default="reports/predicciones.csv")
     args = parser.parse_args()
     cfg = load_config(args.entorno)
-    df_resultado = batch_predict(cfg, resolve_path(args.input), resolve_path(args.output))
+    df_resultado = batch_predict(
+        cfg, resolve_path(args.input), resolve_path(args.output)
+    )
 
     print(df_resultado)
 

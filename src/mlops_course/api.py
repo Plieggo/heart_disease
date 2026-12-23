@@ -40,7 +40,7 @@ async def lifespan(app: FastAPI):
     estado.update(
         modelo=modelo,
         umbral=metadatos["umbral"],
-        model_version=metadatos["model_version"]
+        model_version=metadatos["model_version"],
     )
 
     print(f"Cargado modelo: {estado['model_version']} con umbral {estado['umbral']}")
@@ -92,6 +92,6 @@ def predict(paciente: Paciente) -> Prediccion:
         target=int(df_prediccion["target"].iloc[0]),
         probabilidad=float(df_prediccion["probabilidad"].iloc[0]),
         umbral=float(estado["umbral"]),
-        model_version=estado["model_version"]
+        model_version=estado["model_version"],
     )
     return resultado

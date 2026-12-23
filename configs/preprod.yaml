@@ -11,11 +11,16 @@ datos:
   val_size: 0.2       # fracción de lo restante para validación
 
 modelo:
-  tipo: regresion_logistica        # regresion_logistica | random_forest (ver models.py)
-  parametros:
+  tipo: regresion_logistica   # regresion_logistica | random_forest (ver models.py)
+  umbral: 0.5
+
+parametros_por_modelo:
+  regresion_logistica:
     C: 1.0
     max_iter: 1000
-  umbral: 0.5
+  random_forest:
+    n_estimators: 200
+    random_state: 42
 
 busqueda:                           # sesión 2: espacio pequeño y acotado
   param_grid:
@@ -28,6 +33,7 @@ artefactos:
   dir: artifacts/preprod
   modelo: artifacts/preprod/model.joblib
   metadatos: artifacts/preprod/metadata.json
+  registro_csv: registros/experimentos.csv
 
 mlflow:
   tracking_uri: sqlite:///mlflow.db   # en un entorno real: servidor compartido vía MLFLOW_TRACKING_URI

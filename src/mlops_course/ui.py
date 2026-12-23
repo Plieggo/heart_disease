@@ -36,11 +36,13 @@ ECG_REPOSO = {0: "Normal", 1: "Anomalía ST-T", 2: "Hipertrofia ventricular izq.
 PENDIENTE_ST = {1: "Ascendente", 2: "Plana", 3: "Descendente"}
 TALASEMIA = {3.0: "Normal", 6.0: "Defecto fijo", 7.0: "Defecto reversible"}
 
+
 def selector(etiqueta: str, opciones: dict, indice: int = 0):
     """Selectbox que devuelve el código del modelo y muestra el texto legible."""
     return st.selectbox(
         etiqueta, list(opciones), index=indice, format_func=opciones.__getitem__
     )
+
 
 st.set_page_config(page_title="Predicción de enfermedad cardíaca", page_icon="🫀")
 st.title("Predicción de enfermedad cardíaca")
@@ -121,16 +123,12 @@ if enviado:
         )
     except requests.RequestException:
         # Cualquier otro fallo de requests (URL inválida, conexión cortada...)
-        st.error(
-            "Error inesperado al llamar a la API. No se muestra predicción."
-        )
+        st.error("Error inesperado al llamar a la API. No se muestra predicción.")
     else:
-
         # Intentamos validar la respuesta de la API con el esquema Prediccion
         try:
             resultado = Prediccion.model_validate(response.json())
         except (requests.exceptions.JSONDecodeError, ValidationError):
-
             # Mostramos un error si la respuesta no cumple con el contrato
             st.error(
                 "Respuesta incompatible con el contrato. No se muestra predicción."
@@ -139,13 +137,13 @@ if enviado:
             # Se muestra exactamente lo que devuelve la API; no se recalcula nada.
             ## Mostramos la predicción validada por el esquema Prediccion
             st.metric(
-                "Probabilidad de enfermedad cardiaca",f"{resultado.probabilidad:.2%}"
+                "Probabilidad de enfermedad cardiaca", f"{resultado.probabilidad:.2%}"
             )
 
             # Mostramos la barra de progreso según la probabilidad de enfermedad
             st.progress(resultado.probabilidad)
 
-             # Clase predicha (target): 1 = enfermedad, 0 = sin enfermedad
+            # Clase predicha (target): 1 = enfermedad, 0 = sin enfermedad
             if resultado.target == 1:
                 st.warning("Clase predicha: **con enfermedad cardiaca** (target = 1)")
             else:
@@ -161,4 +159,3 @@ if enviado:
                 "Es una predicción del modelo, no un diagnóstico médico. "
                 "Consulte siempre con un profesional sanitario."
             )
-

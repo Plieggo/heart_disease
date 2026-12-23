@@ -3,9 +3,6 @@
 Ejecutar desde la raíz del proyecto:
 
     uv run --group dev pytest
-
-Los tests que dependen de un TODO aún sin resolver se marcan como *skipped*
-(no como fallo). A medida que completes las prácticas, pasarán a ejecutarse.
 """
 
 import pandas as pd
@@ -13,26 +10,26 @@ import pytest
 from pydantic import ValidationError
 
 from mlops_course.config import load_config, resolve_path
-from mlops_course.data import CATEGORIAS, FEATURES
+from mlops_course.data import CATEGORIAS, CATEGORICAS, FEATURES, TARGET
 from mlops_course.models import build_estimator, build_pipeline
 from mlops_course.predict import predict_df
-from mlops_course.schemas import Cliente, Prediccion
+from mlops_course.schemas import Paciente, Prediccion
 
 EJEMPLO = {
-    "antiguedad_meses": 12,
-    "cuota_mensual": 70.35,
-    "tipo_contrato": "mensual",
-    "tipo_internet": "fibra",
-    "metodo_pago": "cheque_electronico",
+    "age": 59,
+    "trestbps": 138,
+    "chol": 271,
+    "thalach": 182,
+    "oldpeak": 0.0,
+    "ca": 0,
+    "sex": 1,
+    "cp": 4,
+    "fbs": 0,
+    "restecg": 2,
+    "exang": 0,
+    "slope": 1,
+    "thal": 3.0,
 }
-
-
-def pendiente(funcion, *args):
-    """Ejecuta `funcion`; si es un TODO sin resolver, salta el test."""
-    try:
-        return funcion(*args)
-    except NotImplementedError as error:
-        pytest.skip(str(error))
 
 
 @pytest.fixture
@@ -41,12 +38,14 @@ def datos_pequenos() -> pd.DataFrame:
     for i in range(40):
         filas.append(
             {
-                "antiguedad_meses": i,
-                "cuota_mensual": 20.0 + i,
-                "tipo_contrato": CATEGORIAS["tipo_contrato"][i % 3],
-                "tipo_internet": CATEGORIAS["tipo_internet"][i % 3],
-                "metodo_pago": CATEGORIAS["metodo_pago"][i % 4],
-                "abandona": int(i < 20),
+                "age": 35 + i,
+                "trestbps": 110 + i,
+                "chol": 200 + 2 * i,
+                "thalach": 180 - i,
+                "oldpeak": i / 10,
+                "ca": i % 4,
+                **{c: CATEGORIAS[c][i % len(CATEGORIAS[c])] for c in CATEGORICAS},
+                TARGET: int(i >= 20),
             }
         )
     return pd.DataFrame(filas)
@@ -65,45 +64,43 @@ def test_factory_rechaza_tipos_desconocidos():
 
 
 def test_pipeline_devuelve_probabilidad_y_clase(datos_pequenos):
-    model = pendiente(build_pipeline, "regresion_logistica", {"max_iter": 500})
-    model.fit(datos_pequenos[FEATURES], datos_pequenos["abandona"])
-    resultado = pendiente(predict_df, model, datos_pequenos, 0.5)
-    assert list(resultado.columns) == ["probabilidad", "abandona"]
+    model = build_pipeline("regresion_logistica", {"max_iter": 500})
+    model.fit(datos_pequenos[FEATURES], datos_pequenos["target"])
+    resultado = predict_df(model, datos_pequenos, 0.5)
+    assert list(resultado.columns) == ["probabilidad", "target"]
     assert len(resultado) == len(datos_pequenos)
     assert resultado["probabilidad"].between(0, 1).all()
-    assert set(resultado["abandona"]) <= {0, 1}
+    assert set(resultado["target"]) <= {0, 1}
 
 
 def test_pipeline_tolera_categorias_nuevas(datos_pequenos):
-    model = pendiente(build_pipeline, "regresion_logistica", {"max_iter": 500})
-    model.fit(datos_pequenos[FEATURES], datos_pequenos["abandona"])
-    nueva = datos_pequenos.head(1).assign(metodo_pago="bizum")
-    assert pendiente(predict_df, model, nueva, 0.5).shape == (1, 2)
+    model = build_pipeline("regresion_logistica", {"max_iter": 500})
+    model.fit(datos_pequenos[FEATURES], datos_pequenos["target"])
+    nueva = datos_pequenos.head(1).assign(thal=5.0)
+    assert predict_df(model, nueva, 0.5).shape == (1, 2)
 
 
 def test_contrato_de_entrada_acepta_el_ejemplo():
-    if "cuota_mensual" not in Cliente.model_fields:
-        pytest.skip("TODO S3: Cliente incompleto")
-    assert Cliente(**EJEMPLO).cuota_mensual == pytest.approx(70.35)
+    assert Paciente(**EJEMPLO).age == 59
 
 
 @pytest.mark.parametrize(
     "cambio",
     [
-        {"cuota_mensual": -1},
-        {"antiguedad_meses": 500},
-        {"tipo_contrato": "semanal"},
+        {"age": 150},
+        {"chol": -1},
+        {"oldpeak": float("nan")},
+        {"cp": 5},
+        {"thal": 4.0},
         {"campo_extra": 1},
     ],
 )
 def test_contrato_de_entrada_rechaza_valores_invalidos(cambio):
-    if "cuota_mensual" not in Cliente.model_fields:
-        pytest.skip("TODO S3: Cliente incompleto")
     with pytest.raises(ValidationError):
-        Cliente(**(EJEMPLO | cambio))
+        Paciente(**(EJEMPLO | cambio))
 
 
 def test_contrato_de_salida():
-    Prediccion(abandona=1, probabilidad=0.7, umbral=0.5, model_version="3")
+    Prediccion(target=1, probabilidad=0.7, umbral=0.5, model_version=3)
     with pytest.raises(ValidationError):
-        Prediccion(abandona=1, probabilidad=1.7, umbral=0.5, model_version="3")
+        Prediccion(target=1, probabilidad=1.7, umbral=0.5, model_version=3)

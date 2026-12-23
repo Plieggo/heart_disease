@@ -9,11 +9,13 @@ Uso (desde la raíz del proyecto, con el modelo ya entrenado):
 
 Escenarios de `simular` (todos con semilla fija):
 - estable:     muestra aleatoria de test -> no debería haber drift relevante.
-- covariables: remuestreo sesgado hacia cuotas altas, contrato mensual y cheque
-               electrónico. Cambia P(X) pero NO la relación real X -> Y.
+- covariables: remuestreo sesgado hacia pacientes de más edad, con dolor
+               torácico asintomático (cp=4) y angina inducida por ejercicio
+               (exang=1). Cambia P(X) pero NO la relación real X -> Y.
 - concepto:    mismas features que `estable`, pero cambia la etiqueta en un
-               segmento (clientes bianuales que ahora abandonan). Cambia P(Y|X)
-               sin que los histogramas de features lo muestren.
+               segmento (pacientes con dolor no anginoso, cp=3, que ahora sí
+               tienen enfermedad). Cambia P(Y|X) sin que los histogramas de
+               features lo muestren.
 """
 
 import argparse
@@ -35,9 +37,11 @@ from mlops_course.data import (
 )
 from mlops_course.models import build_pipeline
 from mlops_course.predict import load_model, predict_df
-from mlops_course.train import evaluate
+from mlops_course.train import evaluate, parametros_modelo
 
-TAMANO_VENTANA = 1000
+# El test solo tiene unos 60 pacientes: una ventana mucho mayor repetiría tanto
+# las mismas filas que podría aparecer drift incluso en el escenario estable.
+TAMANO_VENTANA = 150
 MARGEN_PROMOCION = 0.01  # mejora mínima de ROC AUC para promover un candidato
 
 
@@ -49,44 +53,164 @@ def _particiones(cfg: dict) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
 
 
 def simular_ventana(test: pd.DataFrame, escenario: str, semilla: int) -> pd.DataFrame:
-    """Genera una ventana "actual" a partir de test, con un cambio controlado."""
-    # TODO S4: devolver TAMANO_VENTANA filas de `test` según el escenario:
-    #   - "estable"/"concepto": test.sample(..., replace=True, random_state=semilla)
-    #   - "covariables": muestreo con pesos que favorezcan cuota_mensual alta,
-    #     contrato "mensual" y pago "cheque_electronico" (parámetro weights=...).
-    #   - "concepto": además, poner TARGET=1 en ~40 % de los clientes "bianual"
-    #     (usa rng.random) para cambiar P(Y|X) sin tocar las features.
-    raise NotImplementedError("TODO S4: simular_ventana")
+    """Construye una ventana actual de tamaño fijo a partir de `test`.
+
+    El remuestreo con reemplazo permite crear una ventana del tamaño configurado
+    aunque `test` tenga menos filas. La semilla fija hace reproducible tanto la
+    selección de filas como el cambio de etiquetas del escenario `concepto`.
+
+    Args:
+        test: Partición de test con features y target.
+        escenario: `estable`, `covariables` o `concepto`.
+        semilla: Semilla para las operaciones aleatorias.
+
+    Returns:
+        Copia remuestreada con índice consecutivo y, en el escenario `concepto`,
+        posiblemente algunas etiquetas modificadas.
+
+    Raises:
+        ValueError: Si `escenario` no es uno de los valores admitidos.
+    """
+    rng = np.random.default_rng(semilla)
+
+    if escenario in ("estable", "concepto"):
+        ventana = test.sample(TAMANO_VENTANA, replace=True, random_state=semilla)
+    elif escenario == "covariables":
+        # Los pesos multiplicativos hacen más probable seleccionar filas que
+        # cumplan varios criterios; no se alteran sus features ni sus etiquetas.
+        pesos = (
+            (test["age"] / test["age"].mean()) ** 4
+            * np.where(test["cp"] == 4, 2.0, 1.0)
+            * np.where(test["exang"] == 1, 2.0, 1.0)
+        )
+        ventana = test.sample(
+            TAMANO_VENTANA, replace=True, weights=pesos, random_state=semilla
+        )
+    else:
+        raise ValueError(f"Escenario desconocido: {escenario}")
+
+    ventana = ventana.reset_index(drop=True)
+    if escenario == "concepto":
+        # Simula que cambia P(Y|X) para parte del segmento bianual, sin cambiar X.
+        # anginoso (cp=3), sin cambiar X.
+        segmento = ventana["cp"] == 3
+        cambia = segmento & (rng.random(len(ventana)) < 0.4)
+        ventana.loc[cambia, TARGET] = 1
+    return ventana
 
 
 def con_predicciones(model, df: pd.DataFrame, umbral: float) -> pd.DataFrame:
-    """Añade la probabilidad predicha para poder vigilar también prediction drift."""
+    """Añade al DataFrame la probabilidad predicha de enfermedad cardíaca.
+
+    Vigilar esta columna permite observar cambios en las salidas del modelo
+    (prediction drift), además de comparar las distribuciones de entrada.
+
+    Args:
+        model: Modelo ya entrenado, compatible con `predict_df`.
+        df: Datos que contienen las features requeridas por el modelo.
+        umbral: Umbral de decisión configurado para la predicción.
+
+    Returns:
+        Copia de `df` con la columna `probabilidad`.
+    """
     return df.assign(probabilidad=predict_df(model, df, umbral)["probabilidad"])
 
 
 def informe_drift(referencia: pd.DataFrame, actual: pd.DataFrame, salida) -> dict:
-    """Genera el informe HTML de Evidently y devuelve un resumen por columna."""
-    # TODO S4: crear un DataDefinition con columnas numéricas (NUMERICAS +
-    # "probabilidad") y categóricas; convertir referencia y actual con
-    # Dataset.from_pandas; ejecutar Report([DataDriftPreset()]).run(...);
-    # guardar con snapshot.save_html(str(salida)) y devolver un dict
-    # {columna: {"metodo", "valor", "umbral", "drift"}} a partir de
-    # snapshot.dict()["metrics"] (métricas cuyo metric_name empieza por
-    # "ValueDrift("; su "config" trae column, method y threshold).
-    raise NotImplementedError("TODO S4: informe_drift")
+    """Compara referencia y ventana actual y guarda el informe de Evidently.
+
+    Se analizan las features y la probabilidad predicha, no el target. En el
+    resumen, un p-valor bajo su umbral indica drift; para las métricas de
+    distancia, un valor por encima del umbral indica drift.
+
+    Args:
+        referencia: Datos de referencia con features y `probabilidad`.
+        actual: Datos actuales con las mismas columnas.
+        salida: Ruta de destino del informe HTML.
+
+    Returns:
+        Diccionario indexado por columna. Cada valor contiene el método, el
+        resultado redondeado, el umbral aplicado y el indicador booleano
+        `drift`.
+    """
+    definicion = DataDefinition(
+        numerical_columns=[*NUMERICAS, "probabilidad"],
+        categorical_columns=CATEGORICAS,
+    )
+    columnas = [*FEATURES, "probabilidad"]
+    ref = Dataset.from_pandas(referencia[columnas], data_definition=definicion)
+    act = Dataset.from_pandas(actual[columnas], data_definition=definicion)
+    snapshot = Report([DataDriftPreset()]).run(current_data=act, reference_data=ref)
+    salida.parent.mkdir(parents=True, exist_ok=True)
+    snapshot.save_html(str(salida))
+    print(f"Informe guardado en {salida}")
+
+    resumen = {}
+    for metrica in snapshot.dict()["metrics"]:
+        config = metrica["config"]
+        if metrica["metric_name"].startswith("ValueDrift("):
+            metodo, umbral, valor = (
+                config["method"],
+                config["threshold"],
+                metrica["value"],
+            )
+            # El sentido de la comparación depende del tipo de estadístico:
+            # p-valor pequeño o distancia grande son evidencia de drift.
+            drift = valor < umbral if "p_value" in metodo else valor > umbral
+            resumen[config["column"]] = {
+                "metodo": metodo,
+                "valor": round(float(valor), 4),
+                "umbral": umbral,
+                "drift": bool(drift),
+            }
+    return resumen
 
 
 def comparar_modelos(cfg: dict, train: pd.DataFrame, actual: pd.DataFrame) -> dict:
-    """Actual vs candidato con etiquetas "maduras" de la ventana actual.
+    """Evalúa un candidato frente al modelo actual con una ventana etiquetada.
 
-    La mitad de la ventana (etiquetas ya confirmadas) se usa para reentrenar el
-    candidato junto con train; la otra mitad, para evaluar a ambos por igual.
+    Una mitad de la ventana actual se trata como si sus etiquetas ya estuvieran
+    disponibles y se añade a `train` para ajustar el candidato. La mitad
+    restante se reserva para comparar ambos modelos sobre las mismas filas.
+    Este ejemplo presupone que el target de `actual` está disponible; en un
+    sistema real habría que esperar a que maduren las etiquetas.
+
+    La decisión de promoción es solo una regla didáctica: el candidato debe
+    mejorar ROC AUC al menos `MARGEN_PROMOCION` y no reducir F1. No despliega ni
+    guarda automáticamente el candidato.
+
+    Args:
+        cfg: Configuración de modelo, umbral y semilla.
+        train: Datos de entrenamiento originales.
+        actual: Ventana actual con features y etiquetas.
+
+    Returns:
+        Diccionario con la versión del modelo actual, métricas de ambos modelos,
+        la diferencia de ROC AUC y la decisión propuesta.
     """
-    # TODO S4: separar la ventana en dos mitades (maduras / evaluacion), entrenar
-    # un candidato con build_pipeline sobre train + maduras, evaluar actual y
-    # candidato con evaluate() sobre `evaluacion` y decidir: promover solo si la
-    # ROC AUC mejora al menos MARGEN_PROMOCION y el F1 no empeora.
-    raise NotImplementedError("TODO S4: comparar_modelos")
+    umbral = cfg["modelo"]["umbral"]
+    actual_model, metadatos = load_model(cfg)
+
+    maduras = actual.sample(frac=0.5, random_state=cfg["semilla"])
+    evaluacion = actual.drop(maduras.index)
+
+    # El pipeline incluye el preprocesamiento, que se ajusta junto con el
+    # clasificador usando solo train más las filas maduras.
+    candidato = build_pipeline(cfg["modelo"]["tipo"], parametros_modelo(cfg))
+    candidato.fit(*x_y(pd.concat([train, maduras])))
+
+    # Los dos modelos se miden en la misma partición y con el mismo umbral.
+    m_actual = evaluate(actual_model, *x_y(evaluacion), umbral)
+    m_candidato = evaluate(candidato, *x_y(evaluacion), umbral)
+    mejora = m_candidato["roc_auc"] - m_actual["roc_auc"]
+    promover = mejora >= MARGEN_PROMOCION and m_candidato["f1"] >= m_actual["f1"]
+    return {
+        "version_actual": metadatos["model_version"],
+        "actual": m_actual,
+        "candidato": m_candidato,
+        "mejora_roc_auc": mejora,
+        "decision": "promover candidato" if promover else "mantener modelo actual",
+    }
 
 
 def main() -> None:
@@ -113,7 +237,7 @@ def main() -> None:
         print(f"Referencia (train): {len(train)} filas -> {ruta_ref}")
         print(f"Ventana actual ({args.escenario}): {len(ventana)} filas -> {ruta_act}")
         print(
-            f"Tasa de abandono observada: ref {train[TARGET].mean():.3f}"
+            f"Prevalencia de enfermedad observada: ref {train[TARGET].mean():.3f}"
             f" | actual {ventana[TARGET].mean():.3f}"
         )
 

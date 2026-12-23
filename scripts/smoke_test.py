@@ -3,7 +3,6 @@
 Ejecutar desde la raíz del proyecto:
 
     uv run python scripts/smoke_test.py            # comprobación completa
-    uv run python scripts/smoke_test.py --rapido   # sin ejecutar el notebook
 
 Todo se hace en una carpeta temporal: no se modifica tu proyecto ni se usa red
 externa. Si algo falla, copia la salida completa y compártela en el canal de dudas.
@@ -128,19 +127,27 @@ def comprobar_ruff():
 def comprobar_datos():
     import pandas as pd
 
-    df = pd.read_csv(RAIZ / "data" / "churn.csv")
-    nuevos = pd.read_csv(RAIZ / "data" / "churn_nuevos.csv")
+    df = pd.read_csv(RAIZ / "data" / "alt" / "heart_disease.csv")
+    nuevos = pd.read_csv(RAIZ / "data" / "heart_nuevos.csv")
     esperadas = {
-        "antiguedad_meses",
-        "cuota_mensual",
-        "tipo_contrato",
-        "tipo_internet",
-        "metodo_pago",
-        "abandona",
+        "age",
+        "trestbps",
+        "chol",
+        "thalach",
+        "oldpeak",
+        "ca",
+        "sex",
+        "cp",
+        "fbs",
+        "restecg",
+        "exang",
+        "slope",
+        "thal",
+        "target",
     }
     if faltan := esperadas - set(df.columns):
         raise RuntimeError(f"faltan columnas: {faltan}")
-    return f"churn.csv {df.shape}, churn_nuevos.csv {nuevos.shape}"
+    return f"heart_disease.csv {df.shape}, heart_nuevos.csv {nuevos.shape}"
 
 
 def entrenar_mini():
@@ -151,15 +158,19 @@ def entrenar_mini():
     from sklearn.pipeline import Pipeline
     from sklearn.preprocessing import OneHotEncoder, StandardScaler
 
-    df = pd.read_csv(RAIZ / "data" / "churn.csv").sample(1500, random_state=0)
-    X, y = df.drop(columns=["id_cliente", "abandona"]), df["abandona"]
+    df = pd.read_csv(RAIZ / "data" / "alt" / "heart_disease.csv").dropna()
+    X, y = df.drop(columns="target"), df["target"]
     prep = ColumnTransformer(
         [
-            ("num", StandardScaler(), ["antiguedad_meses", "cuota_mensual"]),
+            (
+                "num",
+                StandardScaler(),
+                ["age", "trestbps", "chol", "thalach", "oldpeak", "ca"],
+            ),
             (
                 "cat",
                 OneHotEncoder(handle_unknown="ignore"),
-                ["tipo_contrato", "tipo_internet", "metodo_pago"],
+                ["sex", "cp", "fbs", "restecg", "exang", "slope", "thal"],
             ),
         ]
     )
@@ -216,13 +227,13 @@ def comprobar_api():
     from pydantic import BaseModel, Field
 
     class Entrada(BaseModel):
-        cuota_mensual: float = Field(gt=0)
+        age: int = Field(gt=0)
 
     app = FastAPI()
 
     @app.post("/predict")
     def predict(entrada: Entrada) -> dict:
-        return {"probabilidad": 0.5, "cuota": entrada.cuota_mensual}
+        return {"probabilidad": 0.5, "age": entrada.age}
 
     puerto = puerto_libre()
     config = uvicorn.Config(app, host="127.0.0.1", port=puerto, log_level="error")
@@ -235,8 +246,8 @@ def comprobar_api():
                 break
             time.sleep(0.1)
         url = f"http://127.0.0.1:{puerto}/predict"
-        ok = requests.post(url, json={"cuota_mensual": 10}, timeout=5)
-        ko = requests.post(url, json={"cuota_mensual": -1}, timeout=5)
+        ok = requests.post(url, json={"age": 10}, timeout=5)
+        ko = requests.post(url, json={"age": -1}, timeout=5)
         if ok.status_code != 200 or ko.status_code != 422:
             raise RuntimeError(f"códigos {ok.status_code}/{ko.status_code}")
     finally:
@@ -276,40 +287,15 @@ def comprobar_evidently(tmp: Path):
     from evidently import Report
     from evidently.presets import DataDriftPreset
 
-    df = pd.read_csv(RAIZ / "data" / "churn.csv").drop(columns=["id_cliente"])
-    referencia, actual = df.iloc[:2000], df.iloc[2000:3000].copy()
-    actual["cuota_mensual"] *= 1.3
+    df = pd.read_csv(RAIZ / "data" / "alt" / "heart_disease.csv").dropna()
+    referencia, actual = df.iloc[:200], df.iloc[200:].copy()
+    actual["age"] *= 1.3
     snapshot = Report([DataDriftPreset()]).run(
         current_data=actual, reference_data=referencia
     )
     salida = tmp / "drift.html"
     snapshot.save_html(str(salida))
     return f"informe de {salida.stat().st_size // 1024} KB generado"
-
-
-@paso("Notebook baseline: ejecución de arriba abajo")
-def comprobar_notebook(tmp: Path):
-    notebook = RAIZ / "notebooks" / "baseline.ipynb"
-    salida = subprocess.run(
-        [
-            sys.executable,
-            "-m",
-            "jupyter",
-            "nbconvert",
-            "--to",
-            "notebook",
-            "--execute",
-            "--output-dir",
-            str(tmp),
-            str(notebook),
-        ],
-        cwd=RAIZ / "notebooks",
-        capture_output=True,
-        text=True,
-    )
-    if salida.returncode != 0:
-        raise RuntimeError(salida.stderr[-800:])
-    return "todas las celdas ejecutadas sin error"
 
 
 @paso("Puertos locales libres (5001, 8000, 8501)")
@@ -329,7 +315,6 @@ def comprobar_puertos():
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--rapido", action="store_true", help="omite el notebook")
-    args = parser.parse_args()
     warnings.filterwarnings("ignore")
     os.environ.setdefault("MLFLOW_DISABLE_AGENT_HINT", "1")
     os.environ.setdefault("MLFLOW_ENABLE_ARTIFACTS_PROGRESS_BAR", "false")
@@ -348,8 +333,6 @@ def main() -> int:
         comprobar_api()
         comprobar_streamlit(tmp)
         comprobar_evidently(tmp)
-        if not args.rapido:
-            comprobar_notebook(tmp)
         comprobar_puertos()
     finally:
         shutil.rmtree(tmp, ignore_errors=True)

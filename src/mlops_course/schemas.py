@@ -67,8 +67,7 @@ class Paciente(BaseModel):
     )
     exang: Literal[0, 1] = Field(description="Angina inducida por ejercicio")
     slope: Literal[1, 2, 3] = Field(
-        description="Pendiente del ST en esfuerzo: 1 ascendente, 2 plana, "
-        "3 descendente"
+        description="Pendiente del ST en esfuerzo: 1 ascendente, 2 plana, 3 descendente"
     )
     thal: Literal[3.0, 6.0, 7.0] = Field(
         description="Talasemia: 3 normal, 6 defecto fijo, 7 defecto reversible"

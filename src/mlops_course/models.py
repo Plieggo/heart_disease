@@ -44,18 +44,32 @@ def build_pipeline(tipo: str, parametros: dict[str, Any] | None = None) -> Pipel
     #     (usa build_estimator(tipo, parametros)).
     preprocesamiento = ColumnTransformer(
         [
-            ("num", Pipeline([
-                ("imputar", SimpleImputer(strategy="median")),
-                ("escalar", StandardScaler()),
-            ]),NUMERICAS), 
-
-            ("cat", Pipeline([
-                ("imputar", SimpleImputer(strategy="most_frequent")),
-                ("onehot", OneHotEncoder(
-                    categories=[CATEGORIAS[c] for c in CATEGORICAS],
-                    handle_unknown="ignore")),
-            ]), CATEGORICAS)
-
+            (
+                "num",
+                Pipeline(
+                    [
+                        ("imputar", SimpleImputer(strategy="median")),
+                        ("escalar", StandardScaler()),
+                    ]
+                ),
+                NUMERICAS,
+            ),
+            (
+                "cat",
+                Pipeline(
+                    [
+                        ("imputar", SimpleImputer(strategy="most_frequent")),
+                        (
+                            "onehot",
+                            OneHotEncoder(
+                                categories=[CATEGORIAS[c] for c in CATEGORICAS],
+                                handle_unknown="ignore",
+                            ),
+                        ),
+                    ]
+                ),
+                CATEGORICAS,
+            ),
         ]
     )
 

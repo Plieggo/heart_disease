@@ -10,8 +10,14 @@ datos:
   val_size: 0.2
 modelo:
   tipo: regresion_logistica
-  parametros: {C: 1.0, max_iter: 1000}
   umbral: 0.5
+parametros_por_modelo:
+  regresion_logistica:
+    C: 1.0
+    max_iter: 1000
+  random_forest:
+    n_estimators: 200
+    random_state: 42
 busqueda:
   param_grid: {clasificador__C: [0.1, 1.0]}
   cv: 5
@@ -20,6 +26,7 @@ artefactos:
   dir: artifacts
   modelo: artifacts/model.joblib
   metadatos: artifacts/metadata.json
+  registro_csv: registros/experimentos.csv
 mlflow:
   tracking_uri: sqlite:///mlflow.db
   experimento: heart-disease
