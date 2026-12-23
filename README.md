@@ -22,7 +22,7 @@ Proyecto realizado de forma individual.
 
 - **Repositorio:** <https://github.com/Plieggo/heart_disease>
 - **Commit de entrega:** `e104949`
-- **Vídeo de la demo** (máx. 5 min: API, interfaz y MLflow): entregado en la plataforma
+- **Vídeo de la demo** (máx. 5 min: API, interfaz y MLflow): [demo/demo.mp4](demo/demo.mp4)
 
 ---
 
@@ -81,6 +81,8 @@ Puede consultarse en [`notebooks/eda_heart_disease.ipynb`](notebooks/eda_heart_d
 ```text
 .
 ├── README.md                 # este documento (también es el informe de entrega)
+├── demo/
+│   └── demo.mp4              # vídeo de la demo
 ├── pyproject.toml / uv.lock  # dependencias con versiones fijadas
 ├── .python-version           # versión de Python
 ├── Makefile                  # atajos opcionales
